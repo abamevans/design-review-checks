@@ -109,3 +109,4 @@ examples/                                sample components, tokens, content guid
 ## License
 
 MIT. Copyright (c) 2026 Adam Evans.
+This pull request exists to exercise the design review CI workflow.
