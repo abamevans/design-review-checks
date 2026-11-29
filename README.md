@@ -1,12 +1,12 @@
 # design-review-checks
 
-A design miss should fail the pull request the same way a broken test does. This repo checks the design system, accessibility, and copy.
+This repo is for stopping AI slop in a fast-paced world. AI generates UI faster than a person can review every line. Design-system drift, accessibility gaps, and generic filler copy slip into production unless automated checks fail the pull request the same way a broken test does.
 
-These checks are the score for [designer-agent-rules](https://github.com/abamevans/designer-agent-rules). Run [should-we-build-this](https://github.com/abamevans/should-we-build-this) before you build. Sign [definition-of-done](https://github.com/abamevans/definition-of-done) when you ship.
+Run [should-we-build-this](https://github.com/abamevans/should-we-build-this) before you build. Brief the agent with [designer-agent-rules](https://github.com/abamevans/designer-agent-rules). `design-review-checks` fails the pull request when the UI drifts. Sign [definition-of-done](https://github.com/abamevans/definition-of-done) when you ship.
 
-[Use generative UI smartly](https://github.com/abamevans/designer-agent-rules#philosophy) is the belief that generated UI stays inside written supervision. A fixed toolkit is the design-system check. Accessibility and copy are part of the same pass. One blocker fails it.
+![Before and after. The generated signup card fails with 10 blockers and 4 warnings. The token-compliant card passes with 0 blockers and 0 warnings.](assets/review-before-after.png)
 
-Inspired by Meaghan Choi's UXCon Vienna 2026 talk, [Design Will Never Be the Same](https://www.youtube.com/watch?v=na1OyJ3E7Kc).
+[Use generative UI smartly](https://github.com/abamevans/designer-agent-rules#philosophy) means generated UI stays inside written supervision. A fixed toolkit is the design-system check. Accessibility and copy are part of the same pass. One blocker fails it.
 
 ## The pass
 
@@ -104,6 +104,8 @@ This repo does not commit a baseline. `examples/SignupCard.tsx` is wrong on purp
 ## Sample
 
 `examples/SignupCard.tsx` breaks the rules on purpose: raw color, spacing, and type, an unknown component, a clickable div, a missing label, a missing alt, weak contrast, dummy copy, a banned phrase, and an off-list term.
+
+The figure at the top is that card beside a rewrite with tokens, a button, a label, alt text, and human copy. The rewrite passes with 0 blockers and 0 warnings. `examples/SignupCard.tsx` itself stays wrong on purpose.
 
 `examples/SignInButton.tsx` is the same kind of control written with tokens, a known component, a label, alt text, and approved copy. It produces no findings.
 

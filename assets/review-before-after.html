@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Before and after a design review</title>
+    <style>
+      :root {
+        --ink: #1c1917;
+        --muted: #5c564e;
+        --paper: #f3efe7;
+        --panel: #fffdfb;
+        --line: #e4dcd2;
+        --stage: #efeae2;
+        --fail: #9d342f;
+        --fail-soft: #fdeceb;
+        --pass: #0f3d32;
+        --pass-soft: #e6f3ec;
+        --term: #211e1b;
+        --term-ink: #f6f1e8;
+        --term-dim: #b7aea3;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        background: var(--paper);
+        color: var(--ink);
+        font-family: Inter, "Liberation Sans", sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      p,
+      h1,
+      h2 {
+        margin: 0;
+      }
+
+      button,
+      input {
+        font-family: inherit;
+      }
+
+      #figure {
+        width: 960px;
+        padding: 36px 36px 32px;
+        background: var(--paper);
+        box-shadow: inset 0 0 0 1px var(--line);
+      }
+
+      .kicker-row {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 16px;
+      }
+
+      .kicker {
+        font-size: 12px;
+        font-weight: 600;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: var(--pass);
+      }
+
+      .kicker-note {
+        font-family: "JetBrains Mono", "Cascadia Mono", ui-monospace, monospace;
+        font-size: 12px;
+        line-height: 16px;
+        color: var(--muted);
+      }
+
+      h1 {
+        margin-top: 12px;
+        font-size: 28px;
+        font-weight: 600;
+        letter-spacing: -0.03em;
+        line-height: 34px;
+      }
+
+      .dek {
+        margin-top: 8px;
+        max-width: 640px;
+        font-size: 15px;
+        line-height: 22px;
+        color: var(--muted);
+      }
+
+      .panels {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 18px;
+        margin-top: 26px;
+        align-items: stretch;
+      }
+
+      .panel {
+        display: flex;
+        flex-direction: column;
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        overflow: hidden;
+      }
+
+      .bar {
+        height: 4px;
+      }
+
+      .panel.before .bar {
+        background: var(--fail);
+      }
+
+      .panel.after .bar {
+        background: var(--pass);
+      }
+
+      .panel-body {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        gap: 14px;
+        padding: 16px 16px 14px;
+      }
+
+      .colhead {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 12px;
+      }
+
+      .eyebrow {
+        font-size: 15px;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+        line-height: 20px;
+      }
+
+      .panel.before .eyebrow {
+        color: var(--fail);
+      }
+
+      .panel.after .eyebrow {
+        color: var(--pass);
+      }
+
+      .file {
+        margin-top: 2px;
+        font-family: "JetBrains Mono", "Cascadia Mono", ui-monospace, monospace;
+        font-size: 12px;
+        line-height: 16px;
+        color: var(--muted);
+      }
+
+      .pill {
+        flex: none;
+        padding: 4px 8px;
+        border-radius: 999px;
+        font-size: 12px;
+        font-weight: 600;
+        line-height: 16px;
+      }
+
+      .pill.bad {
+        background: var(--fail-soft);
+        color: #8c2b27;
+      }
+
+      .pill.good {
+        background: var(--pass-soft);
+        color: var(--pass);
+      }
+
+      .stage {
+        display: flex;
+        flex: 1;
+        align-items: center;
+        justify-content: center;
+        min-height: 312px;
+        padding: 28px 16px;
+        border-radius: 12px;
+        background: var(--stage);
+      }
+
+      .slop {
+        position: relative;
+        width: 312px;
+        padding: 13px;
+        border: 1px dashed #c9c1b6;
+        background: #ffffff;
+        color: #8a8a8a;
+        font-size: 13px;
+        line-height: 18px;
+      }
+
+      .hit {
+        position: absolute;
+        top: -28px;
+        right: 0;
+        padding: 4px 6px;
+        border-radius: 999px;
+        background: var(--fail);
+        color: #ffffff;
+        font-family: "JetBrains Mono", "Cascadia Mono", ui-monospace, monospace;
+        font-size: 11px;
+        line-height: 14px;
+      }
+
+      .broken {
+        display: block;
+      }
+
+      .slop input {
+        display: block;
+        width: 100%;
+        margin-top: 10px;
+        padding: 6px 8px;
+        border: 1px solid #d5d5d5;
+        border-radius: 2px;
+        background: #ffffff;
+        color: #8a8a8a;
+        font-size: 13px;
+        line-height: 18px;
+      }
+
+      .slop input::placeholder {
+        color: #9a9a9a;
+        opacity: 1;
+      }
+
+      .fancy {
+        margin-top: 10px;
+        padding: 8px 10px;
+        background: #6d28d9;
+        color: #ffffff;
+        font-size: 13px;
+        line-height: 18px;
+      }
+
+      .fancy-name {
+        display: block;
+        margin-bottom: 4px;
+        color: #efe7ff;
+        font-family: "JetBrains Mono", "Cascadia Mono", ui-monospace, monospace;
+        font-size: 11px;
+        line-height: 14px;
+      }
+
+      .slop p {
+        margin-top: 10px;
+        color: #8a8a8a;
+        font-size: 13px;
+        line-height: 18px;
+      }
+
+      .clean {
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 12px;
+        width: 312px;
+        padding: 16px;
+        border: 1px solid #e4dcd2;
+        border-radius: 12px;
+        background: #ffffff;
+        color: var(--ink);
+        font-size: 16px;
+        line-height: 22px;
+      }
+
+      .mark {
+        display: block;
+      }
+
+      .clean h2 {
+        font-size: 24px;
+        font-weight: 600;
+        letter-spacing: -0.02em;
+        line-height: 28px;
+      }
+
+      .clean label {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        font-size: 16px;
+        font-weight: 600;
+        line-height: 22px;
+      }
+
+      .clean input {
+        width: 100%;
+        min-height: 40px;
+        padding: 8px 10px;
+        border: 1px solid #cfc6ba;
+        border-radius: 8px;
+        background: #ffffff;
+        color: var(--ink);
+        font-size: 16px;
+        font-weight: 400;
+        line-height: 22px;
+      }
+
+      .clean p {
+        color: var(--muted);
+        font-size: 16px;
+        font-weight: 400;
+        line-height: 22px;
+      }
+
+      .clean button {
+        width: 100%;
+        margin: 0;
+        padding: 12px 16px;
+        border: 0;
+        border-radius: 8px;
+        background: var(--pass);
+        color: #ffffff;
+        font-size: 16px;
+        font-weight: 600;
+        line-height: 20px;
+      }
+
+      .meta {
+        min-height: 36px;
+        color: var(--muted);
+        font-family: "JetBrains Mono", "Cascadia Mono", ui-monospace, monospace;
+        font-size: 12px;
+        line-height: 18px;
+      }
+
+      .term {
+        padding: 12px 14px;
+        border-radius: 10px;
+        background: var(--term);
+        color: var(--term-ink);
+        font-family: "JetBrains Mono", "Cascadia Mono", ui-monospace, monospace;
+        font-size: 13px;
+        font-variant-ligatures: none;
+        font-feature-settings: "liga" 0, "calt" 0;
+        line-height: 20px;
+      }
+
+      .term .cmd {
+        color: var(--term-dim);
+      }
+
+      .term .bad {
+        color: #ffb4ae;
+        font-weight: 600;
+      }
+
+      .term .good {
+        color: #9ed9bf;
+        font-weight: 600;
+      }
+    </style>
+  </head>
+  <body>
+    <!--
+      Render harness for assets/review-before-after.png.
+      Left card uses the values and copy in examples/SignupCard.tsx.
+      Right card is that UI rewritten to pass. Do not scan this file.
+    -->
+    <div id="figure">
+      <header>
+        <div class="kicker-row">
+          <p class="kicker">Design review</p>
+          <p class="kicker-note">One blocker fails the pass</p>
+        </div>
+        <h1>Stopping AI slop in a fast-paced world</h1>
+        <p class="dek">
+          The generated card fails the pull request. The rewritten card passes.
+        </p>
+      </header>
+
+      <div class="panels">
+        <section class="panel before">
+          <div class="bar"></div>
+          <div class="panel-body">
+            <div class="colhead">
+              <div>
+                <p class="eyebrow">Before</p>
+                <p class="file">examples/SignupCard.tsx</p>
+              </div>
+              <span class="pill bad">Fail</span>
+            </div>
+
+            <div class="stage">
+              <div class="slop">
+                <span class="hit">div onClick</span>
+                <svg class="broken" width="36" height="36" viewBox="0 0 36 36" aria-hidden="true">
+                  <rect width="36" height="36" fill="#f2f2f2" />
+                  <rect x="0.5" y="0.5" width="35" height="35" fill="none" stroke="#d0d0d0" />
+                  <circle cx="13" cy="14" r="2.2" fill="#c5c5c5" />
+                  <path d="M7 26.5l7.2-7.4 4.2 4.1 2.6-2.8 8 6.1H7z" fill="#c5c5c5" />
+                </svg>
+                <input placeholder="lorem ipsum email" />
+                <div class="fancy">
+                  <span class="fancy-name">FancyBanner</span>
+                  Click here to unleash your potential.
+                </div>
+                <p>This is a placeholder. Please log in to continue.</p>
+              </div>
+            </div>
+
+            <div class="meta">
+              <p>#8a8a8a on #ffffff is 3.45:1</p>
+              <p>13px padding, 13px type · no label · no alt</p>
+            </div>
+
+            <div class="term">
+              <p class="cmd">design-review</p>
+              <p class="result">10 blockers, 4 warnings -&gt; <span class="bad">Fail</span></p>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel after">
+          <div class="bar"></div>
+          <div class="panel-body">
+            <div class="colhead">
+              <div>
+                <p class="eyebrow">After</p>
+                <p class="file">rewritten to pass</p>
+              </div>
+              <span class="pill good">Pass</span>
+            </div>
+
+            <div class="stage">
+              <article class="clean">
+                <svg class="mark" width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
+                  <rect width="32" height="32" rx="8" fill="#0f3d32" />
+                  <rect x="9" y="12" width="14" height="2.5" rx="1.25" fill="#ffffff" />
+                  <rect x="9" y="17.5" width="9" height="2.5" rx="1.25" fill="#ffffff" />
+                </svg>
+                <h2>Create your account</h2>
+                <label>
+                  Email address
+                  <input type="email" />
+                </label>
+                <p>We email a short confirmation.</p>
+                <button type="button">Sign up</button>
+              </article>
+            </div>
+
+            <div class="meta">
+              <p>var(--color-text) on var(--color-surface)</p>
+              <p>--space-4 · --font-size-body · label · alt · button</p>
+            </div>
+
+            <div class="term">
+              <p class="cmd">design-review</p>
+              <p class="result">0 blockers, 0 warnings -&gt; <span class="good">Pass</span></p>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </body>
+</html>
