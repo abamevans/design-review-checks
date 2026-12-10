@@ -1,0 +1,23 @@
+body {
+  background: #ffffff;
+  color: #111111;
+}
+
+.muted {
+  color: #8a8a8a;
+}
+
+.ink {
+  color: #111111;
+}
+
+a:hover {
+  color: #cccccc;
+  background: #ffffff;
+}
+
+@media (max-width: 600px) {
+  .ink {
+    color: #cccccc;
+  }
+}

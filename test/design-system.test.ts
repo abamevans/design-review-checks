@@ -78,6 +78,43 @@ test("return <div> is read as JSX", () => {
   assert.deepEqual(messages(findings), ["8px is hard-coded. Use var(--space-2)."]);
 });
 
+test("html style attributes and style blocks are declarations", () => {
+  const findings = runDesignSystem(
+    [
+      source(
+        "page.html",
+        `<!DOCTYPE html>
+<style>
+  .card { color: #8a8a8a; background: #ffffff; padding: 13px; font-size: 13px }
+  .round { border-radius: 8px; padding: 8px; }
+  /* .skip { color: #123456; padding: 9px; } */
+</style>
+<!-- <div style="color: #abcdef; padding: 21px">hidden</div> -->
+<script>const tag = '<div style="color: #abcdef; margin: 4px"></div>';</script>
+<div style="margin: 8px; font-size: 16px">Hi</div>
+`,
+      ),
+    ],
+    baseConfig(),
+    palette,
+  );
+
+  const color = messages(findings, "design-system/hardcoded-color");
+  assert.ok(color.some((message) => message.includes("#8a8a8a") && message.includes("not in")));
+  assert.ok(color.some((message) => message.includes("var(--color-surface)")));
+  assert.equal(color.some((message) => message.includes("#123456") || message.includes("#abcdef")), false);
+
+  assert.deepEqual(messages(findings, "design-system/hardcoded-spacing").sort(), [
+    "13px is hard-coded. It is not a spacing token in tokens.css.",
+    "8px is hard-coded. Use var(--space-2).",
+    "8px is hard-coded. Use var(--space-2).",
+  ]);
+  assert.deepEqual(messages(findings, "design-system/hardcoded-font-size").sort(), [
+    "13px is hard-coded. It is not a font-size token in tokens.css.",
+    "16px is hard-coded. Use var(--font-size-body).",
+  ]);
+});
+
 test("lowercase html is allowed and a spacing token is suggested", () => {
   const findings = runDesignSystem(
     [

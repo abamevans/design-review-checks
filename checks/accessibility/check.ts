@@ -1,7 +1,8 @@
+import { contrastHits } from "../../src/cascade.ts";
 import { contrastRatio } from "../../src/color.ts";
-import { jsxTags, readAttributes, staticString, tagStyleDeclarations } from "../../src/source.ts";
+import { jsxTags, readAttributes, staticString } from "../../src/source.ts";
 import type { Tag } from "../../src/source.ts";
-import { resolveColor, type TokenSet } from "../../src/tokens.ts";
+import type { TokenSet } from "../../src/tokens.ts";
 import { finding, type Config, type Finding, type Rule, type SourceFile } from "../../src/types.ts";
 
 const LABELED = new Set(["input", "textarea", "select"]);
@@ -16,6 +17,7 @@ export function runAccessibility(files: SourceFile[], config: Config, tokens: To
   const contrast = ruleById(rules, "contrast");
   const minRatio = contrast?.minRatio ?? 4.5;
   const findings: Finding[] = [];
+  const seenContrast = new Set<string>();
 
   for (const file of files) {
     if (!isMarkup(file.path)) continue;
@@ -63,20 +65,18 @@ export function runAccessibility(files: SourceFile[], config: Config, tokens: To
         );
       }
 
-      if (contrast) {
-        const pair = colorPair(file.text, tag, tokens);
-        if (!pair) continue;
-        const ratio = contrastRatio(pair.foreground.hex, pair.background.hex);
+    }
+
+    if (contrast) {
+      for (const hit of contrastHits(file, files, tokens)) {
+        const ratio = contrastRatio(hit.foregroundHex, hit.backgroundHex);
         if (ratio === null || ratio >= minRatio) continue;
+        const message = `${hit.foreground} on ${hit.background} is ${ratio.toFixed(2)}:1. Minimum is ${minRatio}:1.`;
+        const key = `${hit.file}:${hit.line}:${message}`;
+        if (seenContrast.has(key)) continue;
+        seenContrast.add(key);
         findings.push(
-          finding(
-            contrast.severity,
-            "accessibility",
-            contrast.id,
-            file.path,
-            pair.foreground.line,
-            `${pair.foreground.raw} on ${pair.background.raw} is ${ratio.toFixed(2)}:1. Minimum is ${minRatio}:1.`,
-          ),
+          finding(contrast.severity, "accessibility", contrast.id, hit.file, hit.line, message),
         );
       }
     }
@@ -128,22 +128,6 @@ function forTargets(tags: Tag[]): Set<string> {
     }
   }
   return ids;
-}
-
-function colorPair(source: string, tag: Tag, tokens: TokenSet) {
-  let foreground: { raw: string; hex: string; line: number } | null = null;
-  let background: { raw: string; hex: string; line: number } | null = null;
-  for (const declaration of tagStyleDeclarations(source, tag)) {
-    const property = declaration.property.replace(/-/g, "").toLowerCase();
-    const resolved = resolveColor(declaration.value, tokens);
-    if (!resolved) continue;
-    if (property === "color") foreground = { ...resolved, line: declaration.line };
-    if (property === "background" || property === "backgroundcolor") {
-      background = { ...resolved, line: declaration.line };
-    }
-  }
-  if (!foreground || !background) return null;
-  return { foreground, background };
 }
 
 function inputType(tag: Tag): string {

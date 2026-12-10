@@ -4,6 +4,8 @@ This repo is for stopping AI slop in a fast-paced world. AI generates UI faster 
 
 Run [should-we-build-this](https://github.com/abamevans/should-we-build-this) before you build. Brief the agent with [designer-agent-rules](https://github.com/abamevans/designer-agent-rules). `design-review-checks` fails the pull request when the UI drifts. Sign [definition-of-done](https://github.com/abamevans/definition-of-done) when you ship.
 
+The kits run as a loop, not a straight line: direction before the gate, and what I learn after shipping feeds back in.
+
 ![Before and after. The generated signup card fails with 10 blockers and 4 warnings. The token-compliant card passes with 0 blockers and 0 warnings.](assets/review-before-after.png)
 
 [Use generative UI smartly](https://github.com/abamevans/designer-agent-rules#philosophy) means generated UI stays inside written supervision. A fixed toolkit is the design-system check. Accessibility and copy are part of the same pass. One blocker fails it.
@@ -21,6 +23,8 @@ Exit code `1` means the pass failed. Exit code `0` means there was no blocker. W
 ### Design system
 
 Color, spacing, and type come from the tokens file. A raw value fails.
+
+I read those values in `.css` files. I also read them in `.html`: a `<style>` block and a `style` attribute are the same kind of declaration. I ignore a block inside a comment or a `<script>`. A linked `.css` file is checked when the scan includes it.
 
 - Hex, `rgb()`, and `hsl()` written out instead of `var(--token)`.
 - Padding, margin, gap, and inset values that are not spacing tokens.
@@ -43,14 +47,18 @@ Named utilities such as `p-4` and `bg-surface` are your theme. Set `designSystem
 
 ### Accessibility
 
-The same kinds of mistakes as axe-core and eslint-plugin-jsx-a11y, read from source:
+I look for the same kinds of mistakes as axe-core and eslint-plugin-jsx-a11y, from source:
 
 - A control with no label.
 - An image with no alt. `alt=""` is fine when the image is decorative.
 - A `div` or `span` with `onClick`. Use a button.
 - Text contrast below the configured ratio. The sample uses 4.5, the WCAG AA ratio for body text.
 
-Label, alt, and clickable-element checks read `.tsx`, `.jsx`, and `.html`. Contrast reads an element's own inline style, not a rule in a stylesheet.
+Label, alt, and click checks read `.tsx`, `.jsx`, and `.html`.
+
+Contrast reads the foreground that paints text I can see in the file. I take that color from the element's inline style, from a `<style>` block in the same file, or from a local stylesheet this file links with a relative `href` when that file is in the scan. A plain local `@import` is included once. Specificity, source order, and `!important` pick the winner. `color` inherits. The background is the element's own solid color, or the nearest ancestor that paints one. A fragment with no `<body>` still gets `body` and `:root` rules.
+
+I skip a pair instead of guessing. I do not fetch a remote sheet. I do not apply `@media`, `@supports`, `@container`, or `@layer`. I do not apply `:hover`, `:focus`, or other pseudo-classes. I do not read CSS modules or CSS-in-JS. A gradient, an image, a translucent color, or a variable I cannot resolve drops that element. I do not assume black text on a white page. `hidden` and `aria-hidden="true"` are skipped. I check `color` against a solid background, not SVG `fill`. A hard-coded color inside a skipped rule is still a design-system finding. I do not apply a `.css` file that this page does not link.
 
 ### Copy
 

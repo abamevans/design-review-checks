@@ -1,0 +1,42 @@
+failOn: blocker
+
+scan:
+  roots:
+    - .
+  extensions:
+    - .html
+    - .css
+
+designSystem:
+  tokens: tokens.css
+  rules:
+    - id: hardcoded-color
+      severity: blocker
+    - id: hardcoded-spacing
+      severity: blocker
+    - id: hardcoded-font-size
+      severity: blocker
+
+accessibility:
+  rules:
+    - id: missing-label
+      severity: blocker
+    - id: missing-alt
+      severity: blocker
+    - id: clickable-div
+      severity: blocker
+    - id: contrast
+      severity: warn
+      minRatio: 4.5
+
+copy:
+  guidelines: guidelines.yml
+  rules:
+    - id: lorem-ipsum
+      severity: blocker
+    - id: placeholder-text
+      severity: warn
+    - id: banned-phrase
+      severity: blocker
+    - id: terminology
+      severity: warn

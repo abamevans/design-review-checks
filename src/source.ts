@@ -92,10 +92,12 @@ export function tagStyleDeclarations(source: string, tag: Tag): Declaration[] {
 }
 
 export function cssDeclarations(source: string): Declaration[] {
-  const masked = source
-    .replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, " "))
-    .replace(/\/\/[^\n]*/g, (comment) => " ".repeat(comment.length));
-  return parseCssDeclarations(masked, 0, source).filter(
+  return cssDeclarationsAt(source, 0, source);
+}
+
+/** Declarations in a CSS slice. `offset` is where `css` begins in `lineSource`. */
+export function cssDeclarationsAt(css: string, offset: number, lineSource: string): Declaration[] {
+  return parseCssDeclarations(maskCssComments(css), offset, lineSource).filter(
     (declaration) => !declaration.property.startsWith("--"),
   );
 }
@@ -238,7 +240,7 @@ function parseObjectBody(body: string, absolute: number, source: string): Declar
 
 function parseCssDeclarations(body: string, absolute: number, source: string): Declaration[] {
   const declarations: Declaration[] = [];
-  for (const match of body.matchAll(/([A-Za-z-]+)\s*:\s*([^;{}]+);/g)) {
+  for (const match of body.matchAll(/([A-Za-z-]+)\s*:\s*([^;{}]+?)\s*(?:;|(?=\}|$))/g)) {
     const property = match[1];
     const value = match[2];
     if (!property || value === undefined) continue;
@@ -557,4 +559,314 @@ function unquote(value: string): string {
 
 function inside(ranges: Range[], index: number): boolean {
   return ranges.some((range) => index >= range.start && index < range.end);
+}
+
+function maskCssComments(source: string): string {
+  return source
+    .replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, " "))
+    .replace(/\/\/[^\n]*/g, (comment) => " ".repeat(comment.length));
+}
+
+const HTML_VOID = new Set([
+  "area",
+  "base",
+  "br",
+  "col",
+  "embed",
+  "hr",
+  "img",
+  "input",
+  "link",
+  "meta",
+  "param",
+  "source",
+  "track",
+  "wbr",
+]);
+
+const TEXT_INPUT = new Set([
+  "hidden",
+  "checkbox",
+  "radio",
+  "file",
+  "image",
+  "button",
+  "submit",
+  "reset",
+  "range",
+  "color",
+]);
+
+export interface MarkupElement {
+  name: string;
+  line: number;
+  classes: string[];
+  id: string | null;
+  inline: Declaration[];
+  parent: number | null;
+  hasDirectText: boolean;
+  hasExpressionText: boolean;
+  textControl: boolean;
+  hidden: boolean;
+}
+
+export interface EmbeddedStyle {
+  kind: "inline" | "href";
+  href: string | null;
+  css: string | null;
+  /** Index of the CSS text in the markup file. Zero for a linked sheet. */
+  index: number;
+}
+
+export interface MarkupDocument {
+  elements: MarkupElement[];
+  styles: EmbeddedStyle[];
+}
+
+/** Style blocks and style attributes in an HTML file, with lines in that file. */
+export function htmlDeclarations(source: string): Declaration[] {
+  const document = parseMarkup(source, true);
+  const inline = document.elements.flatMap((element) => element.inline);
+  const blocks = document.styles.flatMap((style) => {
+    if (style.kind !== "inline" || style.css === null) return [];
+    return cssDeclarationsAt(style.css, style.index, source);
+  });
+  return [...inline, ...blocks];
+}
+
+/**
+ * Elements, inline styles, `<style>` blocks, and stylesheet links.
+ * HTML void tags do not stay open. Comments, scripts, and style bodies are not elements.
+ */
+export function parseMarkup(source: string, html: boolean): MarkupDocument {
+  const elements: MarkupElement[] = [];
+  const styles: EmbeddedStyle[] = [];
+  const stack: number[] = [];
+  const names: string[] = [];
+  let i = 0;
+  let textStart = 0;
+
+  const noteText = (end: number) => {
+    const parent = stack[stack.length - 1];
+    if (parent !== undefined) {
+      const raw = source.slice(textStart, end);
+      const element = elements[parent];
+      if (element) {
+        if (hasStaticText(raw)) element.hasDirectText = true;
+        if (hasExpressionText(raw)) element.hasExpressionText = true;
+      }
+    }
+    textStart = end;
+  };
+
+  while (i < source.length) {
+    if (html && source.startsWith("<!--", i)) {
+      noteText(i);
+      const end = source.indexOf("-->", i + 4);
+      i = end === -1 ? source.length : end + 3;
+      textStart = i;
+      continue;
+    }
+    if (source.startsWith("{/*", i)) {
+      noteText(i);
+      const end = source.indexOf("*/}", i + 3);
+      i = end === -1 ? source.length : end + 3;
+      textStart = i;
+      continue;
+    }
+    const skipped = skipNoise(source, i);
+    if (skipped > i) {
+      noteText(i);
+      i = skipped;
+      textStart = i;
+      continue;
+    }
+    // `text</p>` is a close tag. isJsxStart rejects it when the previous word is not return.
+    const closeAfterText =
+      source[i] === "<" &&
+      source[i + 1] === "/" &&
+      /[A-Za-z]/.test(source[i + 2] ?? "") &&
+      (html || stack.length > 0);
+    if (source[i] === "<" && (isJsxStart(source, i) || closeAfterText)) {
+      noteText(i);
+      const parsed = parseTag(source, i, names);
+      const end = parsed.end > i ? parsed.end : i + 1;
+      if (parsed.pop !== undefined) popMarkup(stack, names, parsed.pop, html);
+      if (parsed.tag) {
+        const lower = parsed.tag.name.toLowerCase();
+        if (parsed.push !== undefined && (lower === "style" || lower === "script")) {
+          const close = findClose(source, end, lower);
+          if (lower === "style" && styleIsCss(parsed.tag)) {
+            styles.push({
+              kind: "inline",
+              href: null,
+              css: source.slice(end, close.contentEnd),
+              index: end,
+            });
+          }
+          i = close.end;
+          textStart = i;
+          continue;
+        }
+        if (lower === "link") {
+          const href = stylesheetHref(parsed.tag);
+          if (href) styles.push({ kind: "href", href, css: null, index: i });
+        }
+        const index = elements.length;
+        const voidTag = html && HTML_VOID.has(lower);
+        elements.push({
+          name: parsed.tag.name,
+          line: parsed.tag.line,
+          classes: classList(parsed.tag),
+          id: optionalText(attributeText(parsed.tag, "id")),
+          inline: tagStyleDeclarations(source, parsed.tag),
+          parent: stack[stack.length - 1] ?? null,
+          hasDirectText: false,
+          hasExpressionText: false,
+          textControl: isTextControl(parsed.tag),
+          hidden: isHiddenElement(parsed.tag),
+        });
+        if (parsed.push !== undefined && !voidTag && !parsed.tag.selfClosing) {
+          stack.push(index);
+          names.push(parsed.tag.name);
+        }
+      }
+      i = end;
+      textStart = i;
+      continue;
+    }
+    i += 1;
+  }
+  noteText(source.length);
+  return { elements, styles };
+}
+
+function styleIsCss(tag: Tag): boolean {
+  if (attributeByName(tag, "jsx")) return false;
+  if (attributeByName(tag, "disabled")) return false;
+  const type = attributeText(tag, "type");
+  if (type && type.toLowerCase() !== "text/css") return false;
+  return mediaApplies(tag);
+}
+
+function stylesheetHref(tag: Tag): string | null {
+  if (attributeByName(tag, "disabled")) return null;
+  if (!mediaApplies(tag)) return null;
+  const rel = (attributeText(tag, "rel") ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+  if (!rel.includes("stylesheet") || rel.includes("alternate")) return null;
+  const href = attributeText(tag, "href");
+  if (!href) return null;
+  const clean = href.trim().split(/[?#]/)[0] ?? "";
+  if (clean.length === 0 || clean.startsWith("/") || /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(clean)) {
+    return null;
+  }
+  return clean;
+}
+
+function mediaApplies(tag: Tag): boolean {
+  const media = attributeText(tag, "media");
+  if (media === null) return true;
+  const value = media.trim().toLowerCase();
+  return value === "" || value === "all" || value === "screen";
+}
+
+function classList(tag: Tag): string[] {
+  const raw = attributeText(tag, "class") ?? attributeText(tag, "className");
+  if (!raw) return [];
+  return raw.split(/\s+/).filter((item) => item.length > 0);
+}
+
+function isTextControl(tag: Tag): boolean {
+  const name = tag.name.toLowerCase();
+  if (name === "textarea" || name === "select" || name === "option" || name === "button") return true;
+  if (name !== "input") return false;
+  const type = (attributeText(tag, "type") ?? "text").toLowerCase();
+  return !TEXT_INPUT.has(type);
+}
+
+function isHiddenElement(tag: Tag): boolean {
+  if (attributeByName(tag, "hidden")) return true;
+  return attributeText(tag, "aria-hidden") === "true";
+}
+
+function attributeText(tag: Tag, name: string): string | null {
+  const found = attributeByName(tag, name);
+  if (!found) return null;
+  if (found.value === null) return "";
+  const quoted = staticString(found.value);
+  if (quoted !== null) return quoted;
+  if (/^[^\s"'{}<>=]+$/.test(found.value)) return found.value;
+  return null;
+}
+
+function attributeByName(tag: Tag, name: string): Attribute | undefined {
+  return readAttributes(tag.attributes).find((attr) => attr.name.toLowerCase() === name.toLowerCase());
+}
+
+function optionalText(value: string | null): string | null {
+  if (value === null || value.length === 0) return null;
+  return value;
+}
+
+function findClose(
+  source: string,
+  from: number,
+  name: string,
+): { contentEnd: number; end: number } {
+  const matcher = new RegExp(`</${name}\\s*>`, "ig");
+  matcher.lastIndex = from;
+  const match = matcher.exec(source);
+  if (!match) return { contentEnd: source.length, end: source.length };
+  return { contentEnd: match.index, end: match.index + match[0].length };
+}
+
+function popMarkup(stack: number[], names: string[], name: string, html: boolean): void {
+  const same = (left: string, right: string) =>
+    html ? left.toLowerCase() === right.toLowerCase() : left === right;
+  if (names.length > 0 && same(names[names.length - 1] ?? "", name)) {
+    names.pop();
+    stack.pop();
+    return;
+  }
+  for (let index = names.length - 1; index >= 0; index -= 1) {
+    if (!same(names[index] ?? "", name)) continue;
+    names.length = index;
+    stack.length = index;
+    return;
+  }
+}
+
+function hasStaticText(raw: string): boolean {
+  let text = "";
+  let i = 0;
+  while (i < raw.length) {
+    if (raw[i] === "{") {
+      const end = skipBalanced(raw, i);
+      i = end > i ? end : i + 1;
+      continue;
+    }
+    text += raw[i] ?? "";
+    i += 1;
+  }
+  return /[^\s]/.test(text);
+}
+
+function hasExpressionText(raw: string): boolean {
+  let i = 0;
+  while (i < raw.length) {
+    if (raw[i] !== "{") {
+      i += 1;
+      continue;
+    }
+    if (raw.startsWith("{/*", i)) {
+      const end = raw.indexOf("*/}", i + 3);
+      i = end === -1 ? raw.length : end + 3;
+      continue;
+    }
+    const end = skipBalanced(raw, i);
+    const inner = raw.slice(i + 1, Math.max(i + 1, end - 1));
+    if (!inner.includes("<") && /[A-Za-z0-9"']/.test(inner)) return true;
+    i = end > i ? end : i + 1;
+  }
+  return false;
 }
